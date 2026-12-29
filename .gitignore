@@ -1,0 +1,24 @@
+﻿# Environment & secrets
+.env
+.env.*
+*.local
+
+# Backend build & runtime uploads
+Backend/target/
+Backend/file_uploads/*
+!Backend/file_uploads/.gitkeep
+
+# Frontend dependencies & build
+Frontend/node_modules/
+Frontend/dist/
+Frontend/dist-ssr/
+
+# IDE & OS files
+.vscode/
+.idea/
+*.iml
+*.iws
+*.ipr
+*.log
+.DS_Store
+Thumbs.db
