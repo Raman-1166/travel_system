@@ -2,6 +2,7 @@ package com.travel.service;
 
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
 
@@ -52,7 +53,44 @@ public class EmployeeService {
     }
 
 
+    private void validateTravelRequestInput(CreateTravelRequestDTO dto) {
+        if (dto.getBudget() == null || !Double.isFinite(dto.getBudget()) || dto.getBudget() <= 0) {
+            throw new IllegalStateException("Budget must be greater than 0");
+        }
+        if (dto.getStartDate() != null && dto.getEndDate() != null
+                && dto.getEndDate().isBefore(dto.getStartDate())) {
+            throw new IllegalStateException("End date cannot be before start date");
+        }
+    }
+
+    private boolean evaluatePolicyAndRoute(TravelRequest req) {
+        List<com.travel.entity.TravelPolicy> policies = travelPolicyRepository.findByActiveTrue();
+        StringBuilder violations = new StringBuilder();
+
+        for (com.travel.entity.TravelPolicy policy : policies) {
+            if (req.getBudget() != null && policy.getMaxBudget() != null
+                    && req.getBudget() > policy.getMaxBudget()) {
+                violations.append("Budget ₹").append(req.getBudget())
+                        .append(" exceeds policy limit of ₹").append(policy.getMaxBudget()).append(". ");
+            }
+        }
+
+        if (violations.length() > 0) {
+            req.setPolicyViolated(true);
+            req.setPolicyViolationReason(violations.toString().trim());
+            req.setStatus(RequestStatus.POLICY_VALIDATION);
+            return true;
+        }
+
+        req.setPolicyViolated(false);
+        req.setPolicyViolationReason(null);
+        req.setStatus(RequestStatus.MANAGER_REVIEW);
+        return false;
+    }
+
     public String createRequest(CreateTravelRequestDTO dto, String token) {
+
+        validateTravelRequestInput(dto);
 
         Long userId = getUserIdFromToken(token);
 
@@ -72,31 +110,17 @@ public class EmployeeService {
         req.setDescription(dto.getDescription());
         req.setDocumentUrl(dto.getDocumentUrl());
 
-
-        List<com.travel.entity.TravelPolicy> policies = travelPolicyRepository.findByActiveTrue();
-        StringBuilder violations = new StringBuilder();
-
-        for (com.travel.entity.TravelPolicy policy : policies) {
-            if (dto.getBudget() != null && policy.getMaxBudget() != null
-                    && dto.getBudget() > policy.getMaxBudget()) {
-                violations.append("Budget ₹").append(dto.getBudget())
-                        .append(" exceeds policy limit of ₹").append(policy.getMaxBudget()).append(". ");
-            }
+        if ("SUBMITTED".equalsIgnoreCase(dto.getStatus())) {
+            boolean violated = evaluatePolicyAndRoute(req);
+            travelRequestRepository.save(req);
+            return violated
+                    ? "Request submitted — pending policy validation"
+                    : "Request submitted for manager approval";
         }
 
-        if (violations.length() > 0) {
-            req.setPolicyViolated(true);
-            req.setPolicyViolationReason(violations.toString().trim());
-        } else {
-            req.setPolicyViolated(false);
-        }
-
-        if ("SUBMITTED".equals(dto.getStatus())) {
-            req.setStatus(RequestStatus.SUBMITTED);
-        } else {
-            req.setStatus(RequestStatus.DRAFT);
-        }
-
+        req.setStatus(RequestStatus.DRAFT);
+        req.setPolicyViolated(false);
+        req.setPolicyViolationReason(null);
         travelRequestRepository.save(req);
 
         return "Travel request created successfully";
@@ -162,6 +186,8 @@ public class EmployeeService {
             return "Only draft can be edited";
         }
 
+        validateTravelRequestInput(dto);
+
         req.setSource(dto.getSource());
         req.setDestination(dto.getDestination());
         req.setPurpose(dto.getPurpose());
@@ -173,8 +199,12 @@ public class EmployeeService {
         req.setDescription(dto.getDescription());
         req.setDocumentUrl(dto.getDocumentUrl());
 
-        if ("SUBMITTED".equals(dto.getStatus())) {
-            req.setStatus(RequestStatus.SUBMITTED);
+        if ("SUBMITTED".equalsIgnoreCase(dto.getStatus())) {
+            boolean violated = evaluatePolicyAndRoute(req);
+            travelRequestRepository.save(req);
+            return violated
+                    ? "Request submitted — pending policy validation"
+                    : "Request submitted for manager approval";
         }
 
         travelRequestRepository.save(req);
@@ -199,32 +229,19 @@ public class EmployeeService {
             return "Only draft can be submitted";
         }
 
-        req.setStatus(RequestStatus.SUBMITTED);
-
-        List<com.travel.entity.TravelPolicy> policies = travelPolicyRepository.findByActiveTrue();
-        StringBuilder violations = new StringBuilder();
-
-        for (com.travel.entity.TravelPolicy policy : policies) {
-            if (req.getBudget() != null && policy.getMaxBudget() != null
-                    && req.getBudget() > policy.getMaxBudget()) {
-                violations.append("Budget ₹").append(req.getBudget())
-                        .append(" exceeds policy limit of ₹").append(policy.getMaxBudget()).append(". ");
-            }
+        if (req.getBudget() == null || !Double.isFinite(req.getBudget()) || req.getBudget() <= 0) {
+            throw new IllegalStateException("Budget must be greater than 0");
+        }
+        if (req.getStartDate() != null && req.getEndDate() != null
+                && req.getEndDate().isBefore(req.getStartDate())) {
+            throw new IllegalStateException("End date cannot be before start date");
         }
 
-        if (violations.length() > 0) {
-            req.setPolicyViolated(true);
-            req.setPolicyViolationReason(violations.toString().trim());
-            req.setStatus(RequestStatus.POLICY_VALIDATION);
-        } else {
-            req.setPolicyViolated(false);
-            req.setPolicyViolationReason(null);
-            req.setStatus(RequestStatus.MANAGER_REVIEW);
-        }
+        boolean violated = evaluatePolicyAndRoute(req);
 
         travelRequestRepository.save(req);
 
-        return violations.length() > 0
+        return violated
                 ? "Request submitted — pending policy validation"
                 : "Request submitted for manager approval";
     }
@@ -237,8 +254,8 @@ public class EmployeeService {
         TravelRequest req = travelRequestRepository.findById(requestId)
                 .orElseThrow(() -> new RuntimeException("Request not found"));
 
-        if (!req.getUser().getId().equals(userId)) {
-            return "Unauthorized";
+        if (req.getUser() == null || !req.getUser().getId().equals(userId)) {
+            throw new AccessDeniedException("You can only delete your own travel requests");
         }
 
         List<Itinerary> itineraries = itineraryRepository.findByTravelRequestOrderByDayNumberAsc(req);
@@ -264,8 +281,8 @@ public class EmployeeService {
         TravelRequest req = travelRequestRepository.findById(requestId)
                 .orElseThrow(() -> new RuntimeException("Request not found"));
 
-        if (!req.getUser().getId().equals(userId)) {
-            return "Unauthorized";
+        if (req.getUser() == null || !req.getUser().getId().equals(userId)) {
+            throw new AccessDeniedException("You can only start your own travel request");
         }
 
         req.setStatus(RequestStatus.TRAVEL_IN_PROGRESS);
@@ -282,8 +299,8 @@ public class EmployeeService {
         TravelRequest req = travelRequestRepository.findById(requestId)
                 .orElseThrow(() -> new RuntimeException("Request not found"));
 
-        if (!req.getUser().getId().equals(userId)) {
-            return "Unauthorized";
+        if (req.getUser() == null || !req.getUser().getId().equals(userId)) {
+            throw new AccessDeniedException("You can only complete your own travel request");
         }
 
         req.setStatus(RequestStatus.COMPLETED);
@@ -315,11 +332,41 @@ public class EmployeeService {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new RuntimeException("User not found"));
 
-        if (dto.getName() != null) user.setName(dto.getName());
-        if (dto.getEmail() != null) user.setEmail(dto.getEmail());
+        if (dto.getName() != null && !dto.getName().isBlank()) {
+            user.setName(dto.getName().trim());
+        }
 
-        if (dto.getPassword() != null) {
-            user.setPassword(passwordEncoder.encode(dto.getPassword()));
+        if (dto.getEmail() != null && !dto.getEmail().isBlank()) {
+            String normalizedEmail = dto.getEmail().trim().toLowerCase(Locale.ROOT);
+            if (!normalizedEmail.equalsIgnoreCase(user.getEmail())
+                    && userRepository.findByEmailIgnoreCase(normalizedEmail).isPresent()) {
+                throw new IllegalStateException("Email already exists");
+            }
+            user.setEmail(normalizedEmail);
+        }
+
+        String currentPassword = dto.getCurrentPassword() != null ? dto.getCurrentPassword().trim() : null;
+        String requestedNewPassword = (dto.getNewPassword() != null && !dto.getNewPassword().isBlank())
+                ? dto.getNewPassword().trim()
+                : (dto.getPassword() != null && !dto.getPassword().isBlank() ? dto.getPassword().trim() : null);
+
+        boolean wantsPasswordChange = (currentPassword != null && !currentPassword.isEmpty())
+                || requestedNewPassword != null;
+
+        if (wantsPasswordChange) {
+            if (currentPassword == null || currentPassword.isEmpty()) {
+                throw new IllegalStateException("Current password is required");
+            }
+            if (requestedNewPassword == null) {
+                throw new IllegalStateException("New password is required");
+            }
+            if (!passwordEncoder.matches(currentPassword, user.getPassword())) {
+                throw new IllegalStateException("Current password is incorrect");
+            }
+            if (requestedNewPassword.length() < 8) {
+                throw new IllegalStateException("New password must be at least 8 characters");
+            }
+            user.setPassword(passwordEncoder.encode(requestedNewPassword));
         }
 
         userRepository.save(user);

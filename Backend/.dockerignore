@@ -1,0 +1,10 @@
+target/
+file_uploads/*
+!file_uploads/.gitkeep
+.git
+.idea/
+.vscode/
+*.log
+*.iml
+*.iws
+*.ipr

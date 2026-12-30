@@ -198,6 +198,10 @@ public class ExpenseService {
             throw new IllegalStateException("Expenses allowed only after travel starts or on completed trips");
         }
 
+        if (dto.getAmount() == null || !Double.isFinite(dto.getAmount()) || dto.getAmount() <= 0) {
+            throw new IllegalStateException("Expense amount must be greater than 0");
+        }
+
         String fileName = null;
         if (file != null && !file.isEmpty()) {
             fileName = saveValidatedReceipt(file);
@@ -233,8 +237,8 @@ public class ExpenseService {
         Expense expense = expenseRepository.findById(expenseId)
                 .orElseThrow(() -> new RuntimeException("Expense not found"));
 
-        if (!expense.getUser().getId().equals(userId)) {
-            return "Unauthorized";
+        if (expense.getUser() == null || !expense.getUser().getId().equals(userId)) {
+            throw new AccessDeniedException("You can only submit your own expenses");
         }
 
         expense.setStatus(ExpenseStatus.SUBMITTED);
@@ -347,8 +351,8 @@ public class ExpenseService {
         Expense expense = expenseRepository.findById(expenseId)
                 .orElseThrow(() -> new RuntimeException("Expense not found"));
 
-        if (!expense.getUser().getId().equals(userId)) {
-            return "Unauthorized";
+        if (expense.getUser() == null || !expense.getUser().getId().equals(userId)) {
+            throw new AccessDeniedException("You can only delete your own expenses");
         }
 
         TravelRequest request = expense.getTravelRequest();

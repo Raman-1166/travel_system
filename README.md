@@ -91,23 +91,38 @@ CREATE DATABASE travel_management_system;
 ```
 Tables are created automatically on startup (`spring.jpa.hibernate.ddl-auto=update`).
 
-### 2. Configure Environment Variables (PowerShell)
-Set your MySQL password and a random JWT signing secret (at least 32 bytes — required at startup):
+### 2. Configure Environment Variables
+*(Optional)* Override the frontend API base URL with `VITE_API_BASE_URL` (defaults to `http://localhost:8080/api`).
 
+#### Required Backend Environment Variables
+| Variable | Purpose |
+| :--- | :--- |
+| `SPRING_DATASOURCE_URL` | JDBC URL (e.g., `jdbc:mysql://localhost:3306/travel_management_system`; for Aiven MySQL include `?sslMode=REQUIRED`) |
+| `SPRING_DATASOURCE_USERNAME` | MySQL username |
+| `SPRING_DATASOURCE_PASSWORD` | MySQL password |
+| `JWT_SECRET` | Random signing secret (minimum 32 bytes; required at startup) |
+| `ALLOWED_ORIGINS` | Comma-separated frontend origins allowed by CORS (e.g., `http://localhost:5173` or `https://your-app.vercel.app`) |
+| `ADMIN_EMAIL` | Initial admin email (required when initializing an empty database) |
+| `ADMIN_PASSWORD` | Initial admin password, min 8 characters (required when initializing an empty database) |
+| `GOOGLE_CLIENT_ID` | *(Optional)* Google OAuth Web Client ID for Google Sign-In |
+| `PORT` | *(Optional)* HTTP port (defaults to `8080`; injected automatically by Render) |
+
+*(Optional — Frontend Google Sign-In)* Set `VITE_GOOGLE_CLIENT_ID=<your-google-client-id>` in `Frontend/.env.local` (or Vercel Environment Variables).
+
+### Local PowerShell Example
 ```powershell
 $env:JAVA_HOME = "C:\path\to\jdk-17"
+$env:SPRING_DATASOURCE_URL = "jdbc:mysql://localhost:3306/travel_management_system"
+$env:SPRING_DATASOURCE_USERNAME = "root"
 $env:SPRING_DATASOURCE_PASSWORD = "<your-mysql-password>"
+$env:ALLOWED_ORIGINS = "http://localhost:5173"
+$env:ADMIN_EMAIL = "<your-admin-email>"
+$env:ADMIN_PASSWORD = "<strong-password-min-8-chars>"
 
 $bytes = New-Object byte[] 48
 [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
 $env:JWT_SECRET = [Convert]::ToBase64String($bytes)
 ```
-
-*(Optional)* Override the database URL with `SPRING_DATASOURCE_URL` or the frontend API base URL with `VITE_API_BASE_URL` (defaults to `http://localhost:8080/api`).
-
-*(Optional — Google Sign-In)* Create a **Web application** OAuth Client ID in Google Cloud Console (Authorized JavaScript origin: `http://localhost:5173`), then set:
-- Backend env var: `$env:GOOGLE_CLIENT_ID = "<your-google-client-id>"`
-- Frontend env file (`Frontend/.env.local`): `VITE_GOOGLE_CLIENT_ID=<your-google-client-id>`
 
 ### 3. Run the Backend
 ```powershell
@@ -126,14 +141,9 @@ Runs at `http://localhost:5173`.
 
 ---
 
-## Default Seeded Admin (First Run Only)
+## Initial Admin Account
 
-When the `users` table does not contain this email, startup seeds a single Admin account for local setup:
-
-- **Email:** `admin@test.com`
-- **Password:** `admin123`
-
-*(Change or replace this credential before any shared or deployed environment.)*
+There is **no hardcoded default admin email or password**. On an empty database, startup creates the initial `ADMIN` account using `ADMIN_EMAIL` and `ADMIN_PASSWORD` (minimum 8 characters, BCrypt-hashed). Once created, startup never overwrites an existing admin's password.
 
 ---
 
