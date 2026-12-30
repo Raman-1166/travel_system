@@ -7,8 +7,8 @@
 ## Key Capabilities
 
 - **Role-Based Access Control (4 Portals):** Separate dashboards and routes for `ADMIN`, `EMPLOYEE`, `MANAGER`, and `FINANCE`, backed by stateless JWT authentication and database-verified active-user checks on every request.
-- **Email/Password + Google Sign-In:** Users can log in with email and password or **Continue with Google** (ID Token verified on the backend via Google's official `GoogleIdTokenVerifier`). First-time Google users confirm their **Full Name** and choose their **Department**, then start as **inactive `EMPLOYEE`** accounts waiting for Admin approval.
-- **Controlled Self-Registration:** New users register via `/register` with a department dropdown and strong password rules (trimmed, minimum 8 characters). Every self-registered account starts as an **inactive `EMPLOYEE`** and stays blocked until an Admin activates it from the **Inactive** tab.
+- **Email/Password + Google Sign-In:** Users can log in with email and password or **Continue with Google** (ID Token verified on the backend via Google's official `GoogleIdTokenVerifier`). First-time Google users confirm their **Full Name** and choose their **Department**, then start as **active `EMPLOYEE`** accounts and are signed in immediately. Admins can deactivate or reactivate users anytime.
+- **Controlled Self-Registration:** New users register via `/register` with a department dropdown and strong password rules (trimmed, minimum 8 characters). Every self-registered account starts as an **active `EMPLOYEE`**; Admins can deactivate or reactivate users from **Users**.
 - **Travel Request & Policy Pipeline:** Employees draft, edit, delete, and submit trip requests. Submissions are checked against active travel policies (budget limits), flagged if over budget, and routed through Manager review followed by Finance approval.
 - **Trip Itineraries:** Approved trips support day-by-day itineraries (location, activity, hotel, notes) with ownership checks — only the trip owner can modify or progress the trip, while Managers, Finance, and Admins have read access for review.
 - **Secure Multi-Expense & Receipt Handling:**
@@ -166,7 +166,7 @@ npm run build
 
 | Base Path | Access | Purpose |
 | :--- | :--- | :--- |
-| `/api/auth/login`, `/api/auth/register`, `/api/auth/google`, `/api/auth/google/complete` | Public | Email/password login, self-registration (inactive `EMPLOYEE`), Google ID Token sign-in, and new Google user details completion |
+| `/api/auth/login`, `/api/auth/register`, `/api/auth/google`, `/api/auth/google/complete` | Public | Email/password login, self-registration (active `EMPLOYEE`), Google ID Token sign-in, and new Google user details completion (returns JWT) |
 | `/api/admin/**` | `ADMIN` | Users, activation, policies, requests, reports, audit logs |
 | `/api/employee/**` | `EMPLOYEE`, `ADMIN` | Own travel requests, expenses, dashboard, profile |
 | `/api/manager/**` | `MANAGER` | Pending approvals, reviews, team history & activity, profile |

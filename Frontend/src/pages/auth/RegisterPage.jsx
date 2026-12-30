@@ -87,7 +87,7 @@ const RegisterPage = () => {
                 return;
             }
 
-            const msg = data?.message || "Wait for admin approval";
+            const msg = data?.message || "Account created successfully. You can sign in now.";
             setSuccessMessage(msg);
             setForm({ name: "", email: "", password: "", department: "" });
             toast.success(msg);
@@ -124,7 +124,7 @@ const RegisterPage = () => {
                 name: payload.name || "",
             });
         } else if (payload?.pendingApproval) {
-            const msg = payload.message || "Wait for admin approval";
+            const msg = payload.message || "Account created successfully. You can sign in now.";
             setSuccessMessage(msg);
             toast.success(msg);
         } else {
@@ -141,8 +141,18 @@ const RegisterPage = () => {
             department,
         }));
         const payload = res.payload;
-        if (payload?.pendingApproval) {
-            const msg = payload.message || "Wait for admin approval";
+        if (payload?.token) {
+            setGoogleSetup(null);
+            toast.success("Account created successfully!");
+            switch (payload.role) {
+                case "ADMIN": navigate("/admin/dashboard"); break;
+                case "EMPLOYEE": navigate("/employee/dashboard"); break;
+                case "MANAGER": navigate("/manager/dashboard"); break;
+                case "FINANCE": navigate("/finance/dashboard"); break;
+                default: navigate("/login");
+            }
+        } else if (payload?.pendingApproval) {
+            const msg = payload.message || "Account created successfully. You can sign in now.";
             setGoogleSetup(null);
             setSuccessMessage(msg);
             toast.success(msg);
@@ -197,7 +207,7 @@ const RegisterPage = () => {
                         {[
                             { icon: Plane, label: "Travel Requests", desc: "Submit & track" },
                             { icon: MapPin, label: "Itineraries", desc: "Plan your trip" },
-                            { icon: Shield, label: "Admin Approval", desc: "Verified access" },
+                            { icon: Shield, label: "Instant Access", desc: "Ready to start" },
                         ].map((f) => (
                             <div
                                 key={f.label}
@@ -240,7 +250,7 @@ const RegisterPage = () => {
                     <p className="text-sm text-slate-400 mb-8">
                         {googleSetup
                             ? "Confirm your name and select your department to continue"
-                            : "New accounts are created as inactive Employees until approved"}
+                            : "Create your Employee account and start right away"}
                     </p>
 
                     {successMessage ? (

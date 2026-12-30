@@ -64,7 +64,7 @@ const LoginPage = () => {
                 name: payload.name || "",
             });
         } else if (payload?.pendingApproval) {
-            const msg = payload.message || "Wait for admin approval";
+            const msg = payload.message || "Account created successfully.";
             setPendingMessage(msg);
             toast.success(msg);
         }
@@ -78,8 +78,12 @@ const LoginPage = () => {
             department,
         }));
         const payload = res.payload;
-        if (payload?.pendingApproval) {
-            const msg = payload.message || "Wait for admin approval";
+        if (payload?.token) {
+            setGoogleSetup(null);
+            toast.success("Account created successfully!");
+            setTimeout(() => redirectBasedOnRole(payload.role), 400);
+        } else if (payload?.pendingApproval) {
+            const msg = payload.message || "Account created successfully.";
             setGoogleSetup(null);
             setPendingMessage(msg);
             toast.success(msg);

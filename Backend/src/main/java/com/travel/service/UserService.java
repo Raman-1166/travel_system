@@ -86,7 +86,7 @@ public class UserService {
         user.setPassword(passwordEncoder.encode(password));
         user.setRole(Role.EMPLOYEE);
         user.setDepartment(department);
-        user.setActive(false);
+        user.setActive(true);
 
         try {
             userRepository.save(user);
@@ -95,7 +95,7 @@ public class UserService {
         }
 
         return Map.of(
-                "message", "Wait for admin approval",
+                "message", "Account created successfully. You can sign in now.",
                 "user", mapToDTO(user)
         );
     }
@@ -123,7 +123,7 @@ public class UserService {
         }
 
         if (!user.isActive()) {
-            throw new DisabledException("Account is inactive. Please wait for admin approval.");
+            throw new DisabledException("Account has been deactivated by an administrator.");
         }
 
         String token = JwtUtil.generateToken(
@@ -147,7 +147,7 @@ public class UserService {
         if (existing.isPresent()) {
             User user = existing.get();
             if (!user.isActive()) {
-                throw new DisabledException("Account is inactive. Please wait for admin approval.");
+                throw new DisabledException("Account has been deactivated by an administrator.");
             }
 
             String token = JwtUtil.generateToken(
@@ -179,7 +179,7 @@ public class UserService {
         if (existing.isPresent()) {
             User user = existing.get();
             if (!user.isActive()) {
-                throw new DisabledException("Account is inactive. Please wait for admin approval.");
+                throw new DisabledException("Account has been deactivated by an administrator.");
             }
             throw new IllegalStateException("Account already exists. Please sign in with Google.");
         }
@@ -200,17 +200,25 @@ public class UserService {
         newUser.setPassword(passwordEncoder.encode(UUID.randomUUID().toString() + UUID.randomUUID()));
         newUser.setRole(Role.EMPLOYEE);
         newUser.setDepartment(department);
-        newUser.setActive(false);
+        newUser.setActive(true);
 
         try {
             userRepository.save(newUser);
         } catch (DataIntegrityViolationException ex) {
-            throw new DisabledException("Account is inactive. Please wait for admin approval.");
+            throw new IllegalStateException("Account already exists. Please sign in with Google.");
         }
 
+        String token = JwtUtil.generateToken(
+                newUser.getEmail(),
+                newUser.getRole().name()
+        );
+
         return Map.of(
-                "pendingApproval", true,
-                "message", "Wait for admin approval",
+                "token", token,
+                "role", newUser.getRole().name(),
+                "email", newUser.getEmail(),
+                "name", newUser.getName(),
+                "message", "Account created successfully",
                 "user", mapToDTO(newUser)
         );
     }

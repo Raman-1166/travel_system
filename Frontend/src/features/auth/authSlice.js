@@ -298,9 +298,22 @@ const authSlice = createSlice({
             .addCase(
                 completeGoogleSignup.fulfilled,
 
-                (state) => {
+                (state, action) => {
 
                     state.loading = false;
+
+                    if (action.payload?.token) {
+                        state.token = action.payload.token;
+                        state.role = action.payload.role;
+                        state.user = {
+                            email: action.payload.email,
+                            name: action.payload.name,
+                        };
+
+                        localStorage.setItem("token", action.payload.token);
+                        localStorage.setItem("role", action.payload.role);
+                        localStorage.setItem("user", JSON.stringify(state.user));
+                    }
                 }
             )
 

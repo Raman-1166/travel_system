@@ -74,7 +74,7 @@ class GoogleAuthTest {
     }
 
     @Test
-    void completeGoogleRegistrationCreatesInactiveEmployeeWithChosenDepartment() {
+    void completeGoogleRegistrationCreatesActiveEmployeeAndReturnsJwt() {
         when(googleTokenVerifierService.verify("valid-id-token"))
                 .thenReturn(new GoogleTokenVerifierService.VerifiedGoogleUser("newuser@gmail.com", "Google Name"));
         when(userRepository.findByEmailIgnoreCase("newuser@gmail.com")).thenReturn(Optional.empty());
@@ -86,9 +86,14 @@ class GoogleAuthTest {
 
         Map<String, Object> result = userService.completeGoogleRegistration(completeReq);
 
-        assertEquals(Boolean.TRUE, result.get("pendingApproval"));
-        assertEquals("Wait for admin approval", result.get("message"));
-        assertNull(result.get("token"));
+        assertEquals("EMPLOYEE", result.get("role"));
+        assertEquals("newuser@gmail.com", result.get("email"));
+        assertEquals("Updated Full Name", result.get("name"));
+        String token = (String) result.get("token");
+        assertNotNull(token);
+        assertTrue(JwtUtil.validateToken(token));
+        assertEquals("newuser@gmail.com", JwtUtil.extractEmail(token));
+        assertEquals("EMPLOYEE", JwtUtil.extractRole(token));
 
         ArgumentCaptor<User> captor = ArgumentCaptor.forClass(User.class);
         verify(userRepository).save(captor.capture());
@@ -96,7 +101,7 @@ class GoogleAuthTest {
         assertEquals("newuser@gmail.com", saved.getEmail());
         assertEquals("Updated Full Name", saved.getName());
         assertEquals(Role.EMPLOYEE, saved.getRole());
-        assertFalse(saved.isActive());
+        assertTrue(saved.isActive());
         assertEquals("Engineering", saved.getDepartment());
         assertTrue(saved.getPassword().startsWith("$2"));
     }
