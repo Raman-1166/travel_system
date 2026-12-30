@@ -3,6 +3,7 @@ import { Routes, Route, Navigate } from "react-router-dom";
 
 import LoginPage from "./pages/auth/LoginPage";
 import RegisterPage from "./pages/auth/RegisterPage";
+import PrivacyPolicyPage from "./pages/PrivacyPolicyPage";
 
 import DashboardLayout from "./layouts/DashboardLayout";
 
@@ -67,6 +68,11 @@ function App() {
             <Route
                 path="/register"
                 element={<RegisterPage />}
+            />
+
+            <Route
+                path="/privacy"
+                element={<PrivacyPolicyPage />}
             />
 
             <Route
