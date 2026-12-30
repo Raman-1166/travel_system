@@ -1,10 +1,6 @@
 export const DEPARTMENTS = [
-    "Administration",
-    "Engineering",
+    "Admin",
+    "Employee",
+    "Manager",
     "Finance",
-    "Human Resources",
-    "Marketing",
-    "Operations",
-    "Sales",
-    "Support",
 ];
