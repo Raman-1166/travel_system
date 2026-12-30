@@ -1,9 +1,13 @@
 import { useState, useEffect, useCallback } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { useNavigate, Link } from "react-router-dom";
-import { loginUser } from "../../features/auth/authSlice";
+import { loginUser, googleLoginUser, completeGoogleSignup, clearAuthError } from "../../features/auth/authSlice";
+import { GoogleLogin } from "@react-oauth/google";
+import GoogleDetailsForm from "../../components/auth/GoogleDetailsForm";
 import toast from "react-hot-toast";
 import { Mail, Lock, ArrowRight, Globe, MapPin, Plane, Shield } from "lucide-react";
+
+const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || "";
 
 const LoginPage = () => {
     const dispatch = useDispatch();
@@ -11,6 +15,8 @@ const LoginPage = () => {
     const { token, role, loading, error } = useSelector((state) => state.auth);
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
+    const [pendingMessage, setPendingMessage] = useState("");
+    const [googleSetup, setGoogleSetup] = useState(null);
 
     const redirectBasedOnRole = useCallback((role) => {
         switch (role) {
@@ -28,6 +34,7 @@ const LoginPage = () => {
 
     const handleLogin = async (e) => {
         e.preventDefault();
+        setPendingMessage("");
         const res = await dispatch(loginUser({ email, password }));
         const payload = res.payload;
         if (payload?.token) {
@@ -36,6 +43,52 @@ const LoginPage = () => {
             toast.success("Login successful!");
             setTimeout(() => redirectBasedOnRole(payload.role), 400);
         }
+    };
+
+    const handleGoogleSuccess = async (credentialResponse) => {
+        setPendingMessage("");
+        setGoogleSetup(null);
+        if (!credentialResponse?.credential) {
+            toast.error("Google sign-in failed");
+            return;
+        }
+        const res = await dispatch(googleLoginUser(credentialResponse.credential));
+        const payload = res.payload;
+        if (payload?.token) {
+            toast.success("Login successful!");
+            setTimeout(() => redirectBasedOnRole(payload.role), 400);
+        } else if (payload?.needsDetails) {
+            setGoogleSetup({
+                credential: credentialResponse.credential,
+                email: payload.email,
+                name: payload.name || "",
+            });
+        } else if (payload?.pendingApproval) {
+            const msg = payload.message || "Wait for admin approval";
+            setPendingMessage(msg);
+            toast.success(msg);
+        }
+    };
+
+    const handleCompleteGoogle = async ({ name, department }) => {
+        if (!googleSetup?.credential) return;
+        const res = await dispatch(completeGoogleSignup({
+            credential: googleSetup.credential,
+            name,
+            department,
+        }));
+        const payload = res.payload;
+        if (payload?.pendingApproval) {
+            const msg = payload.message || "Wait for admin approval";
+            setGoogleSetup(null);
+            setPendingMessage(msg);
+            toast.success(msg);
+        }
+    };
+
+    const handleCancelGoogleSetup = () => {
+        setGoogleSetup(null);
+        dispatch(clearAuthError());
     };
 
     return (
@@ -116,10 +169,26 @@ const LoginPage = () => {
                     </div>
 
                     
-                    <h2 className="text-2xl font-bold text-slate-800 mb-1">Welcome Back</h2>
-                    <p className="text-sm text-slate-400 mb-8">Sign in to your account to continue</p>
+                    <h2 className="text-2xl font-bold text-slate-800 mb-1">
+                        {googleSetup ? "Complete Your Details" : "Welcome Back"}
+                    </h2>
+                    <p className="text-sm text-slate-400 mb-8">
+                        {googleSetup
+                            ? "Confirm your name and select your department to continue"
+                            : "Sign in to your account to continue"}
+                    </p>
 
-                   
+                    {googleSetup ? (
+                        <GoogleDetailsForm
+                            email={googleSetup.email}
+                            initialName={googleSetup.name}
+                            loading={loading}
+                            error={typeof error === "string" ? error : ""}
+                            onSubmit={handleCompleteGoogle}
+                            onCancel={handleCancelGoogleSetup}
+                        />
+                    ) : (
+                    <>
                     <form onSubmit={handleLogin} autoComplete="off" className="space-y-4">
 
                         <div className="relative">
@@ -140,6 +209,12 @@ const LoginPage = () => {
                             />
                         </div>
 
+                        {pendingMessage && (
+                            <div className="bg-green-50 border border-green-200 text-green-700 rounded-xl px-4 py-2.5 text-sm">
+                                {pendingMessage}
+                            </div>
+                        )}
+
                         {error && (
                             <div className="bg-red-50 border border-red-200 text-red-500 rounded-xl px-4 py-2.5 text-sm">
                                 {typeof error === "string" ? error : "Invalid email or password"}
@@ -154,6 +229,28 @@ const LoginPage = () => {
                             {!loading && <ArrowRight size={16} />}
                         </button>
                     </form>
+
+                    {GOOGLE_CLIENT_ID && (
+                        <div className="mt-5">
+                            <div className="flex items-center gap-3 mb-4">
+                                <div className="flex-1 h-px bg-slate-200" />
+                                <span className="text-xs text-slate-400">OR</span>
+                                <div className="flex-1 h-px bg-slate-200" />
+                            </div>
+                            <div className="flex justify-center">
+                                <GoogleLogin
+                                    onSuccess={handleGoogleSuccess}
+                                    onError={() => toast.error("Google sign-in failed")}
+                                    theme="outline"
+                                    size="large"
+                                    text="continue_with"
+                                    width="320"
+                                />
+                            </div>
+                        </div>
+                    )}
+                    </>
+                    )}
 
                     <div className="mt-6 text-center">
                         <p className="text-sm text-slate-500">

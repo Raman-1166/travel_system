@@ -2,18 +2,31 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import { Provider } from "react-redux";
+import { GoogleOAuthProvider } from "@react-oauth/google";
 
 import App from "./App.jsx";
 import { store } from "./app/store";
 
 import "./index.css";
 
+const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID || "";
+
+const appTree = (
+    <Provider store={store}>
+        <BrowserRouter>
+            <App />
+        </BrowserRouter>
+    </Provider>
+);
+
 ReactDOM.createRoot(document.getElementById("root")).render(
     <React.StrictMode>
-        <Provider store={store}>
-            <BrowserRouter>
-                <App />
-            </BrowserRouter>
-        </Provider>
+        {googleClientId ? (
+            <GoogleOAuthProvider clientId={googleClientId}>
+                {appTree}
+            </GoogleOAuthProvider>
+        ) : (
+            appTree
+        )}
     </React.StrictMode>
 );

@@ -2,6 +2,8 @@ package com.travel.controller;
 
 import java.util.Map;
 
+import com.travel.dto.GoogleCompleteRequest;
+import com.travel.dto.GoogleLoginRequest;
 import com.travel.dto.LoginRequest;
 import com.travel.dto.LoginResponse;
 import com.travel.dto.RegisterRequest;
@@ -29,5 +31,18 @@ public class AuthController {
     @PostMapping("/register")
     public ResponseEntity<Map<String, Object>> register(@Valid @RequestBody RegisterRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(userService.register(request));
+    }
+
+    @PostMapping("/google")
+    public ResponseEntity<Map<String, Object>> googleLogin(@Valid @RequestBody GoogleLoginRequest request) {
+        return ResponseEntity.ok(userService.googleLogin(request));
+    }
+
+    @PostMapping("/google/complete")
+    public ResponseEntity<Map<String, Object>> completeGoogleRegistration(
+            @Valid @RequestBody GoogleCompleteRequest request
+    ) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(userService.completeGoogleRegistration(request));
     }
 }

@@ -3,6 +3,8 @@ package com.travel.service;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -12,6 +14,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 import com.travel.dto.CreateUserRequest;
+import com.travel.dto.GoogleCompleteRequest;
+import com.travel.dto.GoogleLoginRequest;
 import com.travel.dto.LoginRequest;
 import com.travel.dto.LoginResponse;
 import com.travel.dto.RegisterRequest;
@@ -29,6 +33,9 @@ public class UserService {
 
     @Autowired
     private PasswordEncoder passwordEncoder;
+
+    @Autowired
+    private GoogleTokenVerifierService googleTokenVerifierService;
 
     public UserResponse createUser(CreateUserRequest request) {
 
@@ -129,6 +136,82 @@ public class UserService {
                 user.getRole().name(),
                 user.getEmail(),
                 user.getName()
+        );
+    }
+
+    public Map<String, Object> googleLogin(GoogleLoginRequest request) {
+        GoogleTokenVerifierService.VerifiedGoogleUser googleUser =
+                googleTokenVerifierService.verify(request.getCredential());
+
+        Optional<User> existing = userRepository.findByEmailIgnoreCase(googleUser.email());
+        if (existing.isPresent()) {
+            User user = existing.get();
+            if (!user.isActive()) {
+                throw new DisabledException("Account is inactive. Please wait for admin approval.");
+            }
+
+            String token = JwtUtil.generateToken(
+                    user.getEmail(),
+                    user.getRole().name()
+            );
+
+            return Map.of(
+                    "token", token,
+                    "role", user.getRole().name(),
+                    "email", user.getEmail(),
+                    "name", user.getName()
+            );
+        }
+
+        return Map.of(
+                "needsDetails", true,
+                "email", googleUser.email(),
+                "name", googleUser.name(),
+                "message", "Please complete your details to continue"
+        );
+    }
+
+    public Map<String, Object> completeGoogleRegistration(GoogleCompleteRequest request) {
+        GoogleTokenVerifierService.VerifiedGoogleUser googleUser =
+                googleTokenVerifierService.verify(request.getCredential());
+
+        Optional<User> existing = userRepository.findByEmailIgnoreCase(googleUser.email());
+        if (existing.isPresent()) {
+            User user = existing.get();
+            if (!user.isActive()) {
+                throw new DisabledException("Account is inactive. Please wait for admin approval.");
+            }
+            throw new IllegalStateException("Account already exists. Please sign in with Google.");
+        }
+
+        String name = request.getName() != null ? request.getName().trim() : null;
+        String department = request.getDepartment() != null ? request.getDepartment().trim() : null;
+
+        if (name == null || name.isBlank()) {
+            throw new IllegalStateException("Name is required");
+        }
+        if (department == null || department.isBlank()) {
+            throw new IllegalStateException("Department is required");
+        }
+
+        User newUser = new User();
+        newUser.setName(name);
+        newUser.setEmail(googleUser.email());
+        newUser.setPassword(passwordEncoder.encode(UUID.randomUUID().toString() + UUID.randomUUID()));
+        newUser.setRole(Role.EMPLOYEE);
+        newUser.setDepartment(department);
+        newUser.setActive(false);
+
+        try {
+            userRepository.save(newUser);
+        } catch (DataIntegrityViolationException ex) {
+            throw new DisabledException("Account is inactive. Please wait for admin approval.");
+        }
+
+        return Map.of(
+                "pendingApproval", true,
+                "message", "Wait for admin approval",
+                "user", mapToDTO(newUser)
         );
     }
 

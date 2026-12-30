@@ -1,7 +1,11 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
+import { useDispatch, useSelector } from "react-redux";
+import { GoogleLogin } from "@react-oauth/google";
 import toast from "react-hot-toast";
 import { DEPARTMENTS } from "../../constants/departments";
+import { googleLoginUser, completeGoogleSignup, clearAuthError } from "../../features/auth/authSlice";
+import GoogleDetailsForm from "../../components/auth/GoogleDetailsForm";
 import {
     User,
     Mail,
@@ -19,7 +23,12 @@ const API_BASE_URL =
     import.meta.env.VITE_API_BASE_URL ||
     "http://localhost:8080/api";
 
+const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || "";
+
 const RegisterPage = () => {
+    const dispatch = useDispatch();
+    const navigate = useNavigate();
+    const { loading: authLoading } = useSelector((state) => state.auth);
     const [form, setForm] = useState({
         name: "",
         email: "",
@@ -29,6 +38,7 @@ const RegisterPage = () => {
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState("");
     const [successMessage, setSuccessMessage] = useState("");
+    const [googleSetup, setGoogleSetup] = useState(null);
 
     const handleChange = (field) => (e) => {
         setForm((prev) => ({ ...prev, [field]: e.target.value }));
@@ -86,6 +96,65 @@ const RegisterPage = () => {
         } finally {
             setLoading(false);
         }
+    };
+
+    const handleGoogleSuccess = async (credentialResponse) => {
+        setError("");
+        setSuccessMessage("");
+        setGoogleSetup(null);
+        if (!credentialResponse?.credential) {
+            setError("Google sign-up failed");
+            return;
+        }
+        const res = await dispatch(googleLoginUser(credentialResponse.credential));
+        const payload = res.payload;
+        if (payload?.token) {
+            toast.success("Login successful!");
+            switch (payload.role) {
+                case "ADMIN": navigate("/admin/dashboard"); break;
+                case "EMPLOYEE": navigate("/employee/dashboard"); break;
+                case "MANAGER": navigate("/manager/dashboard"); break;
+                case "FINANCE": navigate("/finance/dashboard"); break;
+                default: navigate("/login");
+            }
+        } else if (payload?.needsDetails) {
+            setGoogleSetup({
+                credential: credentialResponse.credential,
+                email: payload.email,
+                name: payload.name || "",
+            });
+        } else if (payload?.pendingApproval) {
+            const msg = payload.message || "Wait for admin approval";
+            setSuccessMessage(msg);
+            toast.success(msg);
+        } else {
+            setError(typeof payload === "string" ? payload : "Google sign-up failed");
+        }
+    };
+
+    const handleCompleteGoogle = async ({ name, department }) => {
+        if (!googleSetup?.credential) return;
+        setError("");
+        const res = await dispatch(completeGoogleSignup({
+            credential: googleSetup.credential,
+            name,
+            department,
+        }));
+        const payload = res.payload;
+        if (payload?.pendingApproval) {
+            const msg = payload.message || "Wait for admin approval";
+            setGoogleSetup(null);
+            setSuccessMessage(msg);
+            toast.success(msg);
+        } else {
+            setError(typeof payload === "string" ? payload : "Failed to complete Google sign-up");
+        }
+    };
+
+    const handleCancelGoogleSetup = () => {
+        setGoogleSetup(null);
+        setError("");
+        dispatch(clearAuthError());
     };
 
     return (
@@ -165,9 +234,13 @@ const RegisterPage = () => {
                         </div>
                     </div>
 
-                    <h2 className="text-2xl font-bold text-slate-800 mb-1">Create Account</h2>
+                    <h2 className="text-2xl font-bold text-slate-800 mb-1">
+                        {googleSetup ? "Complete Your Details" : "Create Account"}
+                    </h2>
                     <p className="text-sm text-slate-400 mb-8">
-                        New accounts are created as inactive Employees until approved
+                        {googleSetup
+                            ? "Confirm your name and select your department to continue"
+                            : "New accounts are created as inactive Employees until approved"}
                     </p>
 
                     {successMessage ? (
@@ -189,6 +262,15 @@ const RegisterPage = () => {
                                 <ArrowRight size={16} />
                             </Link>
                         </div>
+                    ) : googleSetup ? (
+                        <GoogleDetailsForm
+                            email={googleSetup.email}
+                            initialName={googleSetup.name}
+                            loading={authLoading}
+                            error={error}
+                            onSubmit={handleCompleteGoogle}
+                            onCancel={handleCancelGoogleSetup}
+                        />
                     ) : (
                         <form onSubmit={handleRegister} autoComplete="off" className="space-y-4">
                             <div className="relative">
@@ -281,6 +363,26 @@ const RegisterPage = () => {
                                 {!loading && <ArrowRight size={16} />}
                             </button>
                         </form>
+                    )}
+
+                    {!successMessage && !googleSetup && GOOGLE_CLIENT_ID && (
+                        <div className="mt-5">
+                            <div className="flex items-center gap-3 mb-4">
+                                <div className="flex-1 h-px bg-slate-200" />
+                                <span className="text-xs text-slate-400">OR</span>
+                                <div className="flex-1 h-px bg-slate-200" />
+                            </div>
+                            <div className="flex justify-center">
+                                <GoogleLogin
+                                    onSuccess={handleGoogleSuccess}
+                                    onError={() => setError("Google sign-up failed")}
+                                    theme="outline"
+                                    size="large"
+                                    text="signup_with"
+                                    width="320"
+                                />
+                            </div>
+                        </div>
                     )}
 
                     <div className="mt-8 pt-6 border-t border-slate-100 text-center">
