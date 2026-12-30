@@ -184,4 +184,4 @@ npm run build
 - Inactive or deleted users are rejected on both login (`403`) and existing JWT usage (`401`).
 - Self-registration never accepts a client-supplied `role`.
 - Ownership checks guard travel request editing/submission, itinerary changes, expense submission, and receipt access.
-- CORS is restricted to `http://localhost:5173`.
+- CORS is restricted to the origins configured via `ALLOWED_ORIGINS`.
